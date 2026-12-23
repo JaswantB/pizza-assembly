@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#7a3b1d">
-  <meta name="mobile-web-app-capable" content="yes">
   <title>Pizza Assembly</title>
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #7a3b1d; overscroll-behavior: none; }
@@ -17,6 +16,12 @@
     #track { width: min(320px, 70vw); height: 20px; border-radius: 10px; background: #4a2110; overflow: hidden; }
     #bar { width: 0; height: 100%; border-radius: 10px; background: #ffb02e; transition: width .2s; }
     #message:empty { display: none; }
+    #play { min-width: 220px; min-height: 64px; padding: 12px 32px; border: 0; border-radius: 32px; background: #ffb02e; color: #4a2110;
+      font: 800 26px/1.2 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+    #play:focus-visible { outline: 4px solid #fff3d6; outline-offset: 4px; }
+    #play[hidden] { display: none; }
+    #message { max-width: 520px; }
+    @media (max-height: 420px) { #loading { gap: 16px; } }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { #pizza { animation: none; } }
   </style>
@@ -29,6 +34,7 @@
       <g fill="#c8321f"><circle cx="38" cy="34" r="8"/><circle cx="64" cy="42" r="8"/><circle cx="46" cy="64" r="8"/><circle cx="68" cy="66" r="6"/></g>
     </svg>
     <div id="track"><div id="bar"></div></div>
+    <button id="play" type="button" hidden>Tap to play</button>
     <div id="message"></div>
   </div>
   <script>
@@ -41,6 +47,33 @@
     function fail(text) {
       document.getElementById("track").style.display = "none";
       message.textContent = text;
+    }
+
+    // Browsers only allow full screen after a tap, so the game starts with one.
+    const page = document.documentElement;
+    const requestFullscreen = page.requestFullscreen || page.webkitRequestFullscreen; // missing in iPhone Safari: the game fills the page instead
+    const isTouch = matchMedia("(pointer: coarse)").matches;
+
+    async function goFullscreen() {
+      if (!requestFullscreen || document.fullscreenElement || document.webkitFullscreenElement) return;
+      try {
+        await requestFullscreen.call(page, { navigationUI: "hide" });
+        await screen.orientation.lock("landscape"); // Android turns the game sideways by itself
+      } catch (error) { /* Not allowed here: the game plays in the normal page. */ }
+    }
+
+    function showPlayButton() {
+      const play = document.getElementById("play");
+      document.getElementById("track").style.display = "none";
+      play.hidden = false;
+      play.focus({ preventScroll: true });
+      play.addEventListener("click", () => {
+        goFullscreen();
+        loading.remove();
+        canvas.focus();
+        // A phone that left full screen (back swipe, notification) returns to it on the next tap.
+        if (isTouch) canvas.addEventListener("pointerup", goFullscreen);
+      }, { once: true });
     }
 
     const config = {
@@ -61,7 +94,7 @@
     script.src = "Build/92b8dfcb55e19cbb06d97b630f0059e7.loader.js";
     script.onerror = () => fail("The game couldn't load. Check your internet connection and refresh the page.");
     script.onload = () => createUnityInstance(canvas, config, p => { document.getElementById("bar").style.width = 100 * p + "%"; })
-      .then(() => loading.remove())
+      .then(showPlayButton)
       .catch(error => {
         console.error(error);
         fail("The game couldn't start. Refresh the page, or update your browser and try again.");
